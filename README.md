@@ -1,5 +1,7 @@
 # windowed-cuckoo-filter
 
+[![crates.io](https://img.shields.io/crates/v/windowed-cuckoo-filter.svg)](https://crates.io/crates/windowed-cuckoo-filter)
+[![docs.rs](https://img.shields.io/docsrs/windowed-cuckoo-filter)](https://docs.rs/windowed-cuckoo-filter)
 [![CI](https://github.com/MnO2/windowed-cuckoo-filters/actions/workflows/ci.yml/badge.svg)](https://github.com/MnO2/windowed-cuckoo-filters/actions/workflows/ci.yml)
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![MSRV 1.73](https://img.shields.io/badge/rustc-1.73%2B-orange)
@@ -38,10 +40,18 @@ What this implementation adds:
 
 ## Quick start
 
+```bash
+cargo add windowed-cuckoo-filter
+```
+
+or, in `Cargo.toml`:
+
 ```toml
 [dependencies]
-windowed-cuckoo-filter = { git = "https://github.com/MnO2/windowed-cuckoo-filters" }
+windowed-cuckoo-filter = "0.1"
 ```
+
+API documentation: [docs.rs/windowed-cuckoo-filter](https://docs.rs/windowed-cuckoo-filter).
 
 ```rust
 use windowed_cuckoo_filter::WindowedCuckooFilter;

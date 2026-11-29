@@ -1,11 +1,12 @@
 [package]
 name = "windowed-cuckoo-filter"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.73"
 description = "Windowed cuckoo filter: a compact approximate-membership filter with deletions, arbitrary table sizes and about 1.06*(k+2) bits per key (Schmitz, Zentgraf, Rahmann; ALENEX 2026)"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/MnO2/windowed-cuckoo-filters"
+documentation = "https://docs.rs/windowed-cuckoo-filter"
 readme = "README.md"
 keywords = ["cuckoo-filter", "bloom-filter", "probabilistic", "amq", "filter"]
 categories = ["data-structures", "algorithms"]

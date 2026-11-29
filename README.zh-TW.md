@@ -1,5 +1,7 @@
 # windowed-cuckoo-filter
 
+[![crates.io](https://img.shields.io/crates/v/windowed-cuckoo-filter.svg)](https://crates.io/crates/windowed-cuckoo-filter)
+[![docs.rs](https://img.shields.io/docsrs/windowed-cuckoo-filter)](https://docs.rs/windowed-cuckoo-filter)
 [![CI](https://github.com/MnO2/windowed-cuckoo-filters/actions/workflows/ci.yml/badge.svg)](https://github.com/MnO2/windowed-cuckoo-filters/actions/workflows/ci.yml)
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![MSRV 1.73](https://img.shields.io/badge/rustc-1.73%2B-orange)
@@ -22,10 +24,18 @@ Cuckoo filter 和 Bloom filter 一樣是近似集合：回答「這個 key 在�
 
 ## 快速開始
 
+```bash
+cargo add windowed-cuckoo-filter
+```
+
+或在 `Cargo.toml` 中加入：
+
 ```toml
 [dependencies]
-windowed-cuckoo-filter = { git = "https://github.com/MnO2/windowed-cuckoo-filters" }
+windowed-cuckoo-filter = "0.1"
 ```
+
+API 文件：[docs.rs/windowed-cuckoo-filter](https://docs.rs/windowed-cuckoo-filter)。
 
 ```rust
 use windowed_cuckoo_filter::WindowedCuckooFilter;

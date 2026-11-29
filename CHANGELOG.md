@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-11-29
+
+First release on [crates.io](https://crates.io/crates/windowed-cuckoo-filter).
+No change to the library itself.
+
+### Changed
+
+- The READMEs install the crate from crates.io instead of from the git
+  repository, and link to the documentation on docs.rs.
+- `Cargo.toml` declares the documentation URL.
+
 ## [0.1.0] - 2026-11-29
 
 Initial release.
@@ -26,4 +37,5 @@ Initial release.
   window comparison for all supported shapes.
 - Differential test of the Rust implementation against the Lean model.
 
+[0.1.1]: https://github.com/MnO2/windowed-cuckoo-filters/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MnO2/windowed-cuckoo-filters/releases/tag/v0.1.0
