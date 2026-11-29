@@ -1,0 +1,16 @@
+# Rust build output
+/target
+/comparison/target
+
+# The library has no dependencies, so its lockfile carries no information.
+# (comparison/Cargo.lock is committed: it pins the crates that were measured.)
+/Cargo.lock
+
+# Lean build output
+/lean/.lake
+
+# Editor and OS clutter
+.DS_Store
+*.swp
+.idea/
+.vscode/

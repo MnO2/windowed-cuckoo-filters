@@ -1,0 +1,10 @@
+name = "WindowedCuckoo"
+version = "0.1.0"
+defaultTargets = ["WindowedCuckoo", "wcf-model"]
+
+[[lean_lib]]
+name = "WindowedCuckoo"
+
+[[lean_exe]]
+name = "wcf-model"
+root = "Main"

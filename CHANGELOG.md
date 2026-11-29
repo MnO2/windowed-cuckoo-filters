@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-11-28
+
+Initial release.
+
+### Added
+
+- `WindowedCuckooFilter`: a (2, l) windowed cuckoo filter with windows of two
+  or four slots, 4 to 28 fingerprint bits, and any table size.
+- Insertion, lookup and removal by key (`Hash`) or by precomputed 64-bit hash.
+- Batch lookups and insertions with prefetching.
+- Eviction walk with one-step lookahead and exact rollback on failure.
+- Overflow counts for saturated fingerprints, which make duplicate insertions
+  unlimited and remove a failure mode of large filters with short
+  fingerprints.
+- A validated, self-describing serialization format.
+- A fast deterministic default hasher; any `BuildHasher` can be plugged in.
+- Lean 4 model and proofs (`lean/`): no false negatives, exact
+  characterisation of positives, eviction and rollback correctness, in-bounds
+  arithmetic for arbitrary table sizes, slot encoding, and the bit-parallel
+  window comparison for all supported shapes.
+- Differential test of the Rust implementation against the Lean model.
+
+[0.1.0]: https://github.com/MnO2/windowed-cuckoo-filters/releases/tag/v0.1.0

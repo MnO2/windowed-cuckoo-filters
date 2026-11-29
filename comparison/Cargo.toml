@@ -1,0 +1,21 @@
+[package]
+name = "wcf-comparison"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Benchmark of windowed-cuckoo-filter against other Rust filter crates"
+
+# Deliberately not part of the root package: `windowed-cuckoo-filter` has no
+# dependencies, and this benchmark pulls in the crates it is compared against.
+[workspace]
+
+[dependencies]
+windowed-cuckoo-filter = { path = ".." }
+ahash = "0.8"
+cuckoofilter = "0.5"
+fastbloom = "0.17"
+qfilter = "0.3"
+xorf = "0.13"
+
+[profile.release]
+codegen-units = 1

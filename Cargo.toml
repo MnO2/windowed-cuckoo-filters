@@ -1,0 +1,28 @@
+[package]
+name = "windowed-cuckoo-filter"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.73"
+description = "Windowed cuckoo filter: a compact approximate-membership filter with deletions, arbitrary table sizes and about 1.06*(k+2) bits per key (Schmitz, Zentgraf, Rahmann; ALENEX 2026)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/MnO2/windowed-cuckoo-filters"
+readme = "README.md"
+keywords = ["cuckoo-filter", "bloom-filter", "probabilistic", "amq", "filter"]
+categories = ["data-structures", "algorithms"]
+# The Lean development, the cross-crate comparison and the CI configuration
+# live in the repository but are not part of the published crate.
+exclude = ["/lean", "/comparison", "/docs", "/scripts", "/.github"]
+
+# No dependencies, on purpose. The comparison against other filter crates
+# lives in the separate `comparison/` package so that this stays true.
+[dependencies]
+
+[[bench]]
+name = "throughput"
+harness = false
+
+[profile.release]
+codegen-units = 1
+
+[profile.bench]
+codegen-units = 1
