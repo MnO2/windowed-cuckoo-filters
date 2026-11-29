@@ -20,7 +20,7 @@ lake build                      # checks every proof, runs the axiom audit, buil
 | `WindowedCuckoo/Trace.lean` | `Reach` (states reachable by any operation sequence, with ghost bag), `no_false_negatives`, `contains_iff_bag`, `accepted_le_occupied_reach`, `occupied_add_overflow`, `occupied_le_slots`. |
 | `WindowedCuckoo/Encoding.lean` | Slot bit layout: `dec_enc`, `enc_lt`, `enc_pos`, `stored_encoding`. |
 | `WindowedCuckoo/Concrete.lean` | The hash arithmetic of `src/geometry.rs` with range proofs, and the headline theorems restated for the concrete filter (`concrete_*`). |
-| `WindowedCuckoo/Swar.lean` | The bit-parallel zero-field / match tests of `src/swar.rs`, for all 84 supported (word size, `l`, `q`) shapes (`bv_decide`). |
+| `WindowedCuckoo/Swar.lean`, `Swar/` | The bit-parallel zero-field / match tests of `src/swar.rs`, for all 84 supported (word size, `l`, `q`) shapes (`bv_decide`). `Swar/Basic.lean` holds the proof generator; the shapes are split over seven files so that no single Lean process runs the SAT solver more than a few dozen times. |
 | `WindowedCuckoo/Audit.lean` | Build-time check that the headline theorems use only `propext`, `Classical.choice`, `Quot.sound`. |
 | `Main.lean` | `wcf-model`: replays an operation trace through `cInsert` / `cContains` / `cRemove`. |
 

@@ -228,7 +228,9 @@ checker validate the solver's certificate *as compiled code*. Each of them
 therefore depends on one additional, automatically named reflection axiom
 (`<theorem>._native.bv_decide.ax_…`) asserting that the compiled checker
 accepted the certificate. The audit checks that these are the only extra
-axioms and that no theorem outside `Swar.lean` uses them.
+axioms and that no theorem outside the `Swar` module uses them. (The module is
+split over several files, `lean/WindowedCuckoo/Swar/`, so that no single Lean
+process has to run the SAT solver more than a few dozen times.)
 
 ## 5. What is not proved
 
