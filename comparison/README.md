@@ -7,6 +7,9 @@ same keys, and prints a Markdown table.
 It is a separate Cargo package (not a workspace member) so that the library
 itself stays free of dependencies.
 
+Results measured with it, and a discussion of them, are in
+[`docs/benchmarks.md`](../docs/benchmarks.md#2-comparison-with-other-rust-filters).
+
 | Crate | Data structure | Insert | Remove |
 |---|---|:---:|:---:|
 | `windowed-cuckoo-filter` (this repository) | (2, l) windowed cuckoo filter | yes | yes |

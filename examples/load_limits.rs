@@ -2,11 +2,17 @@
 //! sizes, window sizes and eviction budgets.
 //!
 //! ```text
-//! cargo run --release --example load_limits
+//! cargo run --release --example load_limits            # up to 2^24 slots, several minutes
+//! cargo run --release --example load_limits -- --quick # up to 2^16 slots, seconds
 //! ```
 //!
+//! Every table is filled with random keys until the first insertion fails,
+//! and the load at that point is recorded; each line reports the minimum,
+//! mean and maximum over a number of seeds.
+//!
 //! This is the experiment behind the default `max_load` values: the defaults
-//! must sit safely below the first-failure loads printed here.
+//! must sit safely below the first-failure loads printed here. The results
+//! are discussed in `docs/design.md`.
 
 use windowed_cuckoo_filter::{mix64, WindowedCuckooFilter};
 

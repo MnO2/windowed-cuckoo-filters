@@ -3,6 +3,9 @@
 Core Lean only (no Mathlib, no network dependencies); toolchain pinned in
 `lean-toolchain`.
 
+What is proved, what is not, and how the Rust implementation is connected to
+this model is explained in [`docs/verification.md`](../docs/verification.md).
+
 ```
 lake build                      # checks every proof, runs the axiom audit, builds wcf-model
 .lake/build/bin/wcf-model trace.txt
