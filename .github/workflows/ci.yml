@@ -63,14 +63,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install elan
+      - name: Install elan and the pinned Lean toolchain
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+          set -euo pipefail
+          curl --retry 5 --retry-all-errors -sSfL \
+            https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # Fetch the toolchain here, with retries, so that a failed download
+          # is not mistaken for a failed proof in the next step.
+          toolchain="$(cat lean/lean-toolchain)"
+          for attempt in 1 2 3; do
+            if "$HOME/.elan/bin/elan" toolchain install "$toolchain"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::could not install the Lean toolchain $toolchain"
+              exit 1
+            fi
+            sleep 15
+          done
       - name: Check the proofs, audit the axioms, build the model
         working-directory: lean
-        run: lake build
+        run: |
+          set -o pipefail
+          if ! lake build 2>&1 | tee "$RUNNER_TEMP/lake.log"; then
+            # Repeat the decisive lines as annotations, which are visible on
+            # the run summary without opening the full log.
+            grep -E "error|✖" "$RUNNER_TEMP/lake.log" | tail -n 8 | while IFS= read -r line; do
+              echo "::error title=lake build::$line"
+            done
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - name: Differential test of the Rust filter against the Lean model
         run: cargo test --release --test lean_differential -- --nocapture

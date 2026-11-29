@@ -53,6 +53,13 @@ theorem fieldIndex_top {q j : Nat} (hq : 0 < q) (hj : j < 4) :
   unfold fieldIndex
   rcases h with rfl | rfl | rfl | rfl <;> (repeat' split) <;> omega
 
+/-
+Each goal takes the SAT solver a fraction of a second on a desktop machine.
+The solver timeout is nevertheless raised from its default of 10 seconds, so
+that a slow or heavily loaded machine (a shared CI runner, say) cannot turn a
+valid proof into a spurious build failure.
+-/
+
 open Lean Elab Command in
 /-- `swar_shape B l q` states and proves `swar_zero_B_l_q` and
 `swar_match_B_l_q` for `B`-bit words holding windows of `l` slots of `q` bits
@@ -97,7 +104,7 @@ elab "swar_shape " bits:num l:num q:num : command => do
     parts := parts ++ [stmt]
   let zeroName := mkIdent (Name.mkSimple s!"swar_zero_{B}_{l}_{q}")
   let zeroStmt ← conj parts
-  elabCommand (← `(theorem $zeroName (x : BitVec $w) : $zeroStmt := by bv_decide))
+  elabCommand (← `(theorem $zeroName (x : BitVec $w) : $zeroStmt := by bv_decide (timeout := 120)))
   -- The match pattern.
   let fpOk ← `(fp &&& $(← bv (2 ^ B - 2 ^ k)) = 0)
   let mut mparts : List (TSyntax `term) := []
@@ -109,7 +116,7 @@ elab "swar_shape " bits:num l:num q:num : command => do
       mparts := mparts ++ [stmt]
   let matchName := mkIdent (Name.mkSimple s!"swar_match_{B}_{l}_{q}")
   let matchStmt ← conj mparts
-  elabCommand (← `(theorem $matchName (x fp : BitVec $w) (hfp : $fpOk) : $matchStmt := by bv_decide))
+  elabCommand (← `(theorem $matchName (x fp : BitVec $w) (hfp : $fpOk) : $matchStmt := by bv_decide (timeout := 120)))
 
 open Lean Elab Command in
 /-- Instantiates `swar_shape` for every window shape the filter supports:
