@@ -511,7 +511,8 @@ impl<S> WindowedCuckooFilter<S> {
     /// # Errors
     ///
     /// Returns [`FilterFull`] if no free slot was found within the eviction
-    /// budget. The filter is then unchanged.
+    /// budget, or if the filter already holds more than `u32::MAX` copies of
+    /// the key. The filter is then unchanged.
     #[inline]
     pub fn insert_hash(&mut self, hash: u64) -> Result<(), FilterFull> {
         let (fp, w0, w1) = self.candidates(hash);
@@ -880,6 +881,7 @@ impl<S> WindowedCuckooFilter<S> {
             filter.overflow_len = filter
                 .overflow_len
                 .checked_add(count as usize)
+                .filter(|&total| total <= usize::MAX - slots)
                 .ok_or(DecodeError::Corrupt)?;
         }
         if occupied.checked_add(filter.overflow_len) != Some(len) {
@@ -1014,8 +1016,8 @@ impl<S> WindowedCuckooFilter<S> {
         if self.place(fp, w0, w1) {
             self.len += 1;
             Ok(())
-        } else if self.insert_overflow(fp, w0, w1) {
-            Ok(())
+        } else if self.is_saturated(fp, w0, w1) {
+            self.insert_overflow(fp, w0)
         } else {
             self.walk(fp, w0, w1)
         }
@@ -1029,10 +1031,24 @@ impl<S> WindowedCuckooFilter<S> {
         slot != 0 && slot_fp == fp && position - j as usize == windows[choice as usize]
     }
 
-    /// Handles the insertion of a fingerprint whose `2l` candidate slots all
-    /// hold copies of that very fingerprint (same fingerprint, same windows),
-    /// by counting the extra copy on the side. Returns `false`, changing
-    /// nothing, if the fingerprint is not saturated in this way.
+    /// Do the `2l` candidate slots of a fingerprint all hold copies of that
+    /// very fingerprint (same fingerprint, same windows)?
+    #[cold]
+    #[inline(never)]
+    fn is_saturated(&self, fp: u32, w0: usize, w1: usize) -> bool {
+        let windows = [w0, w1];
+        let l = self.geo.l as usize;
+        (0..2 * l).all(|index| {
+            self.is_copy(
+                windows[index >> self.geo.log_l] + (index & (l - 1)),
+                fp,
+                windows,
+            )
+        })
+    }
+
+    /// Inserts a copy of a saturated fingerprint (see
+    /// [`is_saturated`](Self::is_saturated)) by counting it on the side.
     ///
     /// No eviction can ever make room in that situation, so without this the
     /// insertion would have to fail. That matters: with windows of two slots
@@ -1045,24 +1061,23 @@ impl<S> WindowedCuckooFilter<S> {
     /// non-zero count always has a copy in the table as well, because
     /// evictions only move copies around and [`remove_hash`](Self::remove_hash)
     /// releases overflow copies first.
+    ///
+    /// The copy is refused, changing nothing, if it could not be counted: a
+    /// count that wrapped around would lose track of copies that are still
+    /// stored.
     #[cold]
     #[inline(never)]
-    fn insert_overflow(&mut self, fp: u32, w0: usize, w1: usize) -> bool {
-        let windows = [w0, w1];
-        let l = self.geo.l as usize;
-        let saturated = (0..2 * l).all(|index| {
-            self.is_copy(
-                windows[index >> self.geo.log_l] + (index & (l - 1)),
-                fp,
-                windows,
-            )
-        });
-        if saturated {
-            *self.overflow.entry((w0, fp)).or_insert(0) += 1;
-            self.overflow_len += 1;
-            self.len += 1;
+    fn insert_overflow(&mut self, fp: u32, w0: usize) -> Result<(), FilterFull> {
+        let count = self.overflow.get(&(w0, fp)).map_or(0, |&count| count);
+        // The second limit keeps `len`, which is at most `slots` larger than
+        // `overflow_len`, in range. It only matters if `usize` has 32 bits.
+        if count == u32::MAX || self.overflow_len >= usize::MAX - self.geo.slots {
+            return Err(FilterFull);
         }
-        saturated
+        self.overflow.insert((w0, fp), count + 1);
+        self.overflow_len += 1;
+        self.len += 1;
+        Ok(())
     }
 
     /// Releases one overflow copy of the fingerprint `fp` with first window
@@ -1258,7 +1273,8 @@ impl<S: BuildHasher> WindowedCuckooFilter<S> {
     /// # Errors
     ///
     /// Returns [`FilterFull`] if no free slot was found within the eviction
-    /// budget. The filter is then unchanged: all earlier keys are still
+    /// budget, or if the filter already holds more than `u32::MAX` copies of
+    /// `key`. The filter is then unchanged: all earlier keys are still
     /// present.
     #[inline]
     pub fn insert<T: Hash + ?Sized>(&mut self, key: &T) -> Result<(), FilterFull> {

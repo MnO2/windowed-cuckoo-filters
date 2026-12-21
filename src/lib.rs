@@ -49,7 +49,7 @@
 //!   with [`FilterFull`] and leaves the filter exactly as it was. A failed
 //!   insertion never evicts an older key.
 //! * Removing a key that was inserted removes exactly one copy of it. A key
-//!   can be inserted, and later removed, any number of times.
+//!   can be inserted, and later removed, more than four billion (2^32) times.
 //!
 //! These properties, and the fact that every slot access stays in bounds for
 //! arbitrary table sizes, are proved in Lean 4 for a model of the algorithm

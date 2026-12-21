@@ -223,12 +223,21 @@ theorem concrete_insert_fail {st : State} {x : UInt64} (h : (cInsert P seed st x
   insert_fail h
 
 /-- **Inserting a saturated key succeeds**: once all `2l` candidate slots hold
-copies of a key's item, further copies are counted in the overflow. -/
+copies of a key's item, further copies are counted in the overflow, up to
+`maxOverflow = 2^32 - 1` of them. -/
 theorem concrete_insert_saturated {st : State} {x : UInt64}
     (hpl : place P (cOffset P.W seed) st.tab (cIdent P x) = none)
-    (hsat : saturated P (cOffset P.W seed) st.tab (cIdent P x) = true) :
+    (hsat : saturated P (cOffset P.W seed) st.tab (cIdent P x) = true)
+    (hroom : st.overflow.count (cIdent P x) < maxOverflow) :
     (cInsert P seed st x).2 = true :=
-  (insert_saturated hpl hsat).1
+  (insert_saturated hpl hsat hroom).1
+
+/-- Overflow counts fit in 32 bits. -/
+theorem concrete_overflow_count_lt {st : State} {bag : List UInt64} (h : CReach P seed st bag)
+    (id : Item) : st.overflow.count id < 2 ^ 32 := by
+  have := overflow_count_le h id
+  unfold maxOverflow at this
+  omega
 
 /-- Removing a key that is in the bag succeeds. -/
 theorem concrete_remove_present {st : State} {bag : List UInt64} (h : CReach P seed st bag)

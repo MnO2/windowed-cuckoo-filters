@@ -106,7 +106,7 @@ impl Reference {
         let l = self.geo.l as u64;
         // Saturated: every candidate slot already holds a copy of this very
         // item (same fingerprint, same windows). No eviction can make room,
-        // so the extra copy is counted on the side.
+        // so the extra copy is counted on the side, in 32 bits.
         let saturated = (0..2 * l).all(|index| {
             let position = windows[(index / l) as usize] + (index % l) as usize;
             self.slots[position] != 0 && {
@@ -115,7 +115,11 @@ impl Reference {
             }
         });
         if saturated {
-            *self.overflow.entry((windows[0], fp)).or_insert(0) += 1;
+            let count = self.overflow.entry((windows[0], fp)).or_insert(0);
+            if *count == u32::MAX {
+                return false;
+            }
+            *count += 1;
             self.len += 1;
             return true;
         }

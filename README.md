@@ -29,9 +29,9 @@ What this implementation adds:
   filter of a billion keys, nearly 100 million per second with the batch API. See
   [Performance](#performance).
 - **Robust insertion.** A failed insertion rolls back and leaves the filter
-  untouched; a key can be inserted any number of times; eviction uses a
-  one-step lookahead that makes insertion 1.6–1.9× faster than a plain random
-  walk on large filters.
+  untouched; a key can be inserted billions of times; eviction uses a one-step
+  lookahead that makes insertion 1.6–1.9× faster than a plain random walk on
+  large filters.
 - **Verified algorithm.** A Lean 4 model of the algorithm is proved to have no
   false negatives (among other properties) for arbitrary operation sequences,
   and the Rust code is checked against that model state-for-state. See
@@ -102,7 +102,8 @@ assert!(restored.contains(&42u64));
 - A key that was inserted and not removed is always reported as present.
 - `insert` either stores the key or returns `Err(FilterFull)` and leaves the
   filter **exactly** as it was. Earlier keys are never lost.
-- A key can be inserted any number of times and removed equally often.
+- A key can be inserted more than four billion (2³²) times and removed equally
+  often.
 - `contains` takes `&self`, and the filter is `Sync`: any number of threads can
   query concurrently. Mutation needs `&mut self`.
 - Only remove keys that were inserted. (This holds for every cuckoo filter:

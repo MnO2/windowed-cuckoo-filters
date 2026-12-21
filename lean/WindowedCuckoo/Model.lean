@@ -230,11 +230,16 @@ structure State where
 /-- The empty filter. -/
 def State.empty (rng : UInt64) : State := ⟨Array.replicate P.slots none, 0, rng, []⟩
 
+/-- Largest number of overflow copies of one item: the implementation counts
+them in a `u32`. -/
+def maxOverflow : Nat := 2 ^ 32 - 1
+
 /-- Insertion. Returns the new state and whether the item was stored.
 
 * If one of the candidate slots is free, the item goes there.
 * Otherwise, if the item is saturated, the copy is counted in `overflow`
-  (table and generator untouched).
+  (table and generator untouched), unless the item already has `maxOverflow`
+  overflow copies; then the insertion fails without any effect.
 * Otherwise an eviction walk is attempted; on failure it is rolled back with
   the undo log. -/
 def insert (st : State) (it : Item) : State × Bool :=
@@ -242,7 +247,9 @@ def insert (st : State) (it : Item) : State × Bool :=
   | some t' => ({ st with tab := t', len := st.len + 1 }, true)
   | none =>
     if saturated P off st.tab it then
-      ({ st with overflow := it :: st.overflow, len := st.len + 1 }, true)
+      if st.overflow.count it < maxOverflow then
+        ({ st with overflow := it :: st.overflow, len := st.len + 1 }, true)
+      else (st, false)
     else
       let r := walk P off P.maxKicks st.tab st.rng it none []
       if r.ok then ({ st with tab := r.tab, len := st.len + 1, rng := r.rng }, true)

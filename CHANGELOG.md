@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Inserting more than `2^32 - 1` copies of a key beyond those that fit in the
+  slot table wrapped the 32-bit overflow count around (or panicked in debug
+  builds). The filter could then no longer be reloaded from its serialized
+  form, and removing copies of the key could lead to a false negative while
+  others were still stored. Such an insertion now returns `FilterFull` and
+  leaves the filter unchanged. The Lean model has the same limit, and the
+  counts are proved to stay within 32 bits.
+
 ## [0.1.1] - 2026-11-29
 
 First release on [crates.io](https://crates.io/crates/windowed-cuckoo-filter).

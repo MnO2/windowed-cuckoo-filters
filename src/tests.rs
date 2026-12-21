@@ -291,6 +291,68 @@ fn a_key_can_be_inserted_any_number_of_times() {
     }
 }
 
+/// The copies of one fingerprint are counted in a `u32`. Random traces cannot
+/// get anywhere near its limit, so this starts from a serialized filter whose
+/// count is one short of it.
+#[cfg(target_pointer_width = "64")] // `len` exceeds `u32::MAX`
+#[test]
+fn insertion_fails_cleanly_once_the_overflow_count_is_exhausted() {
+    for l in [2u32, 4] {
+        let mut filter = WindowedCuckooFilter::builder()
+            .capacity(100)
+            .window_size(l)
+            .fingerprint_bits(8)
+            .build()
+            .unwrap();
+        let hash = mix64(1);
+        let mut reference =
+            Reference::new(filter.geometry(), 2000, filter.debug_params().rng_state);
+        for _ in 0..2 * l + 1 {
+            filter.insert_hash(hash).unwrap();
+            assert!(reference.insert_hash(hash));
+        }
+        assert_eq!(filter.debug_overflow().len(), 1);
+
+        let almost = u32::MAX - 1;
+        let len = 2 * l as usize + almost as usize;
+        let mut bytes = filter.to_bytes();
+        let count_at = bytes.len() - 4;
+        bytes[count_at..].copy_from_slice(&almost.to_le_bytes());
+        bytes[16..24].copy_from_slice(&(len as u64).to_le_bytes());
+        let mut filter = WindowedCuckooFilter::from_bytes(&bytes).unwrap();
+        for count in reference.overflow.values_mut() {
+            *count = almost;
+        }
+        reference.len = len;
+        assert_same_state(&filter, &reference, "below the limit");
+
+        // The last countable copy is accepted, the next ones are refused
+        // without any effect.
+        filter.insert_hash(hash).unwrap();
+        assert!(reference.insert_hash(hash));
+        assert_same_state(&filter, &reference, "at the limit");
+        let full = filter.to_bytes();
+        for _ in 0..3 {
+            assert_eq!(filter.insert_hash(hash), Err(FilterFull));
+            assert!(!reference.insert_hash(hash));
+            assert_same_state(&filter, &reference, "beyond the limit");
+        }
+        assert_eq!(filter.insert_hash_batch(&[hash]).unwrap_err().inserted, 0);
+        assert_eq!(filter.to_bytes(), full);
+        assert!(filter.contains_hash(hash));
+
+        // Such a filter can still be reloaded, take other keys, and count
+        // again after a removal.
+        let mut filter = WindowedCuckooFilter::from_bytes(&full).unwrap();
+        filter.insert_hash(mix64(2)).unwrap();
+        assert!(filter.remove_hash(hash));
+        filter.insert_hash(hash).unwrap();
+        assert_eq!(filter.insert_hash(hash), Err(FilterFull));
+        assert_eq!(filter.debug_overflow()[0].2, u32::MAX);
+        assert_eq!(filter.len(), len + 2);
+    }
+}
+
 #[test]
 fn overflow_entries_must_have_a_copy_in_the_table() {
     let mut filter = WindowedCuckooFilter::new(100, 8);
@@ -478,6 +540,37 @@ fn builder_validates_parameters() {
         .unwrap();
     assert_eq!(f.fingerprint_bits(), 10);
     assert_eq!(f.slot_bits(), 13);
+}
+
+/// Windows of two slots are unreliable in large filters with fingerprints
+/// shorter than 6 bits, so a false-positive rate never selects those. An
+/// explicit `fingerprint_bits` is taken as given, and windows of four have no
+/// such floor.
+#[test]
+fn false_positive_rate_does_not_select_unreliable_fingerprints() {
+    let bits = |l: u32, rate: f64| {
+        WindowedCuckooFilter::builder()
+            .capacity(1000)
+            .window_size(l)
+            .false_positive_rate(rate)
+            .build()
+            .unwrap()
+            .fingerprint_bits()
+    };
+    // 0.94 / 15 = 6.3% would do with 4 bits, 0.94 / 31 = 3.0% with 5.
+    for rate in [0.9, 0.5, 0.07, 0.04, 0.02] {
+        assert_eq!(bits(2, rate), 6, "rate {rate}");
+    }
+    assert_eq!(bits(2, 0.01), 7);
+    assert_eq!(bits(4, 0.5), 4);
+    assert_eq!(bits(4, 0.07), 4);
+    assert_eq!(bits(4, 0.04), 5);
+    let explicit = WindowedCuckooFilter::builder()
+        .capacity(1000)
+        .fingerprint_bits(4)
+        .build()
+        .unwrap();
+    assert_eq!(explicit.fingerprint_bits(), 4);
 }
 
 #[test]

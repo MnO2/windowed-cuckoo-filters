@@ -301,9 +301,13 @@ side table, `(first window, fingerprint) → count`, instead of failing.
   invariant is proved in Lean (`OvInv`, `concrete_overflow_in_table`).
 * **Removal** pays one predictable branch (`overflow_len == 0`) in the common
   case.
-* A pleasant side effect: a key can be inserted any number of times, and
-  removed equally often. The classic limit of `2 · bucket size` duplicates is
-  gone.
+* A pleasant side effect: a key can be inserted billions of times, and removed
+  equally often. The classic limit of `2 · bucket size` duplicates is gone.
+* **Counts are 32 bits wide**, in memory and in the serialized form. Once an
+  item has `2^32 − 1` overflow copies, inserting it again reports `FilterFull`
+  and changes nothing. A count that wrapped around instead would forget copies
+  that are still stored, and later removals would then empty the table too
+  early: a false negative.
 
 The side table is a `BTreeMap` and is expected to be empty or tiny. If keys
 are adversarial (millions of distinct keys engineered to share an item) it

@@ -376,17 +376,21 @@ theorem insert_ok (hoff : ∀ f, off f < P.W) {st : State} (hWF : WF P st.tab)
   · rename_i hpl
     simp only [hpl] at h
     split
-    · -- Saturated: the copy is counted in the overflow.
-      rename_i hsat
-      refine ⟨hWF, fun id hid => ?_, fun id => ?_, rfl⟩
-      · rcases List.mem_cons.1 hid with rfl | hid
-        · exact saturated_count_pos hsat
-        · exact hov id hid
-      · show count P off st.tab id + (it :: st.overflow).count id
-          = count P off st.tab id + st.overflow.count id + (if id = it then 1 else 0)
-        rw [List.count_cons, boole_comm id it]
-        simp only [beq_iff_eq]
-        omega
+    · rename_i hsat
+      simp only [hsat, ite_true] at h
+      split
+      · -- Saturated: the copy is counted in the overflow.
+        refine ⟨hWF, fun id hid => ?_, fun id => ?_, rfl⟩
+        · rcases List.mem_cons.1 hid with rfl | hid
+          · exact saturated_count_pos hsat
+          · exact hov id hid
+        · show count P off st.tab id + (it :: st.overflow).count id
+            = count P off st.tab id + st.overflow.count id + (if id = it then 1 else 0)
+          rw [List.count_cons, boole_comm id it]
+          simp only [beq_iff_eq]
+          omega
+      · rename_i hfull
+        simp [hfull] at h
     · rename_i hsat
       simp only [hsat] at h
       have hinv := walk_inv hoff P.maxKicks st.tab st.rng it none [] hWF hw
@@ -411,7 +415,11 @@ theorem insert_fail {st : State} {it : Item} (h : (insert P off st it).2 = false
     simp only [hpl] at h
     split
     · rename_i hsat
-      simp [hsat] at h
+      simp only [hsat, ite_true] at h
+      split
+      · rename_i hroom
+        simp [hroom] at h
+      · exact ⟨rfl, rfl, rfl⟩
     · rename_i hsat
       simp only [hsat] at h
       dsimp only at h ⊢
@@ -430,16 +438,45 @@ theorem insert_wf (hoff : ∀ f, off f < P.W) {st : State} (hWF : WF P st.tab)
   | true => exact (insert_ok hoff hWF hov hw h).1
   | false => rw [(insert_fail h).1]; exact hWF
 
-/-- **Duplicates never fail for lack of copies.** If every candidate slot of
+/-- **Duplicates do not fail for lack of slots.** If every candidate slot of
 an item already holds a copy of it, inserting it once more succeeds (the copy
-is counted in the overflow), leaving table and generator untouched. -/
+is counted in the overflow), leaving table and generator untouched, as long as
+the copy can be counted. -/
 theorem insert_saturated {st : State} {it : Item} (hpl : place P off st.tab it = none)
-    (hsat : saturated P off st.tab it = true) :
+    (hsat : saturated P off st.tab it = true)
+    (hroom : st.overflow.count it < maxOverflow) :
     (insert P off st it).2 = true ∧ (insert P off st it).1.tab = st.tab ∧
       (insert P off st it).1.rng = st.rng ∧
       (insert P off st it).1.overflow = it :: st.overflow := by
   unfold insert
-  simp [hpl, hsat]
+  simp [hpl, hsat, hroom]
+
+/-- Once the overflow count of a saturated item is exhausted, inserting it
+fails and leaves the whole state, generator included, as it was. -/
+theorem insert_saturated_full {st : State} {it : Item} (hpl : place P off st.tab it = none)
+    (hsat : saturated P off st.tab it = true) (hfull : maxOverflow ≤ st.overflow.count it) :
+    insert P off st it = (st, false) := by
+  unfold insert
+  simp [hpl, hsat, Nat.not_lt.2 hfull]
+
+/-- Insertion never pushes an overflow count past `maxOverflow`. -/
+theorem insert_overflow_le {st : State} (h : ∀ id, st.overflow.count id ≤ maxOverflow)
+    (it id : Item) : (insert P off st it).1.overflow.count id ≤ maxOverflow := by
+  unfold insert
+  split
+  · exact h id
+  · split
+    · split
+      · rename_i hroom
+        show (it :: st.overflow).count id ≤ maxOverflow
+        have := h id
+        rw [List.count_cons]
+        by_cases heq : it = id
+        · subst heq; simp only [beq_self_eq_true, ite_true]; omega
+        · simp only [beq_iff_eq, heq, ite_false]; omega
+      · exact h id
+    · dsimp only
+      split <;> exact h id
 
 /-! ## Removal -/
 
@@ -548,6 +585,16 @@ theorem remove_overflow {st : State} {it : Item} (h : (remove P off st it).2 = t
   · rename_i hf
     simp [hf] at h
   · simp [hmem]
+
+/-- Neither does removal. -/
+theorem remove_overflow_le {st : State} (h : ∀ id, st.overflow.count id ≤ maxOverflow)
+    (it id : Item) : (remove P off st it).1.overflow.count id ≤ maxOverflow := by
+  unfold remove
+  split
+  · exact h id
+  · split
+    · exact Nat.le_trans (List.erase_sublist.count_le id) (h id)
+    · exact h id
 
 /-! ## Accepted items versus occupied slots -/
 

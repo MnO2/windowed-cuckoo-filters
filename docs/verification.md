@@ -132,6 +132,7 @@ theorem accepted_le_occupied_reach (h : Reach P off ident st bag) (ids : List It
 theorem len_eq_bag            : st.len = bag.length
 theorem occupied_add_overflow : occupied st.tab + st.overflow.length = st.len
 theorem occupied_le_slots     : occupied st.tab ≤ P.slots
+theorem overflow_count_le     : st.overflow.count id ≤ maxOverflow   -- 2^32 - 1
 ```
 
 (Hypotheses `hoff : ∀ f, off f < P.W` and `hident : ∀ x, (ident x).w < P.W`
@@ -153,7 +154,8 @@ probability at most `occupied / (W · (2^k − 1))`.
 | `remove_ok` | A successful removal preserves the invariants and decreases `total` of that item by exactly one. |
 | `remove_fail` | An unsuccessful removal leaves the state unchanged. |
 | `remove_iff_contains` | A removal succeeds iff the lookup of the same item does. |
-| `insert_saturated` | If the candidate slots are full and the item is saturated, the insertion succeeds through the overflow, without touching the table or the generator. |
+| `insert_saturated` | If the candidate slots are full, the item is saturated and it has fewer than `maxOverflow` overflow copies, the insertion succeeds through the overflow, without touching the table or the generator. |
+| `insert_saturated_full` | If it already has `maxOverflow` overflow copies, the insertion fails and the whole state stays as it was. |
 | `remove_overflow` | Removing an item that has overflow copies drops one of those and leaves the table alone. |
 | `walk_victim_occupied` | Every slot the walk evicts from is occupied (the basis of a `debug_assert!` in the Rust code). |
 | `walk_direct` | When the lookahead finds a candidate, the walk finishes in that round without advancing the generator. |
@@ -251,6 +253,10 @@ process has to run the SAT solver more than a few dozen times.)
   hashes. Nothing is proved about *when* insertions succeed; that is the
   load-threshold theory of cuckoo hashing. The theorems say: if an insertion
   succeeds it is correct, and if it fails it has no effect.
+* **Machine integers other than the slots and the overflow counts.** `len` is
+  an unbounded number in the model. In the Rust code it is a `usize`, which is
+  out of reach with 64 bits; with 32 bits an insertion that could make it wrap
+  around is refused with `FilterFull`, which the model does not do.
 * **The generator state after a failed insertion.** `insert_fail` covers the
   table, the length and the overflow; the eviction generator does advance
   during a failed walk.
@@ -290,6 +296,9 @@ often enough to saturate. The current suite covers 42 table shapes (both
 window sizes; narrow and wide slots; tables from `l + 1` to 2000 slots;
 eviction budgets from 0 to 2000) and 116 000 operations, of which 44 625 are
 failed insertions that exercise the rollback and 6 974 go to the overflow.
+No trace is long enough to exhaust an overflow count (`2^32 − 1` copies); that
+case is tested in `src/tests.rs`, against `src/reference.rs`, starting from a
+serialized filter whose count is one short of the limit.
 
 Because the input is the 64-bit *hash*, the test also covers the derivation of
 fingerprint, windows and offset from the hash, and therefore the

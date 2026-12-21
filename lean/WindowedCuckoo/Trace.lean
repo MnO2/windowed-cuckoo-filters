@@ -186,6 +186,16 @@ theorem occupied_add_overflow (hoff : ∀ f, off f < P.W) (hident : ∀ x, (iden
   rw [hinv.len_eq]
   exact hlen
 
+/-- **Overflow counts never exceed `maxOverflow`**, i.e. they fit in the 32
+bits the implementation gives them. -/
+theorem overflow_count_le {st : State} {bag : List Key}
+    (h : Reach P off ident st bag) (id : Item) : st.overflow.count id ≤ maxOverflow := by
+  induction h generalizing id with
+  | empty rng => simp [State.empty]
+  | insert_ok x _ _ ih => exact insert_overflow_le ih (ident x) id
+  | insert_fail x _ _ ih => exact insert_overflow_le ih (ident x) id
+  | remove x _ _ ih => exact remove_overflow_le ih (ident x) id
+
 /-- There are never more occupied slots than slots. (The length itself may
 exceed the number of slots, through overflow copies.) -/
 theorem occupied_le_slots (hoff : ∀ f, off f < P.W) (hident : ∀ x, (ident x).w < P.W)

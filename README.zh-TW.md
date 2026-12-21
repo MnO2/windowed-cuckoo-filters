@@ -18,7 +18,7 @@ Cuckoo filter 和 Bloom filter 一樣是近似集合：回答「這個 key 在�
 這份實作另外做到的：
 
 - **快。** 在 cache 內一次查詢約 3 ns；十億個 key 的 filter 每秒 5000 萬次查詢，批次介面接近每秒一億次。見[效能](#效能)。
-- **插入穩健。** 插入失敗會 rollback、filter 完全不變；同一個 key 可插入任意多次；eviction 採用一層 lookahead，大型 filter 上比單純 random walk 快 1.6–1.9 倍。
+- **插入穩健。** 插入失敗會 rollback、filter 完全不變；同一個 key 可插入數十億次；eviction 採用一層 lookahead，大型 filter 上比單純 random walk 快 1.6–1.9 倍。
 - **演算法經過驗證。** Lean 4 模型證明了對任意操作序列都沒有 false negative（以及其他性質），Rust 程式碼再以逐狀態比對的方式對照該模型。這句話精確的意思與界線見[驗證](#驗證)。
 - **零相依**，只有一個 `unsafe` 函式（prefetch 指令）。
 
@@ -85,7 +85,7 @@ assert!(restored.contains(&42u64));
 
 - 插入過且尚未刪除的 key，查詢一定回報存在。
 - `insert` 要嘛存入，要嘛回傳 `Err(FilterFull)` 且 filter **完全**不變；先前的 key 不會遺失。
-- 同一個 key 可以插入任意多次，也可以刪除同樣多次。
+- 同一個 key 可以插入超過 2³²（約 43 億）次，也可以刪除同樣多次。
 - `contains` 只需要 `&self`，且 filter 是 `Sync`：任意多個執行緒可同時查詢。修改需要 `&mut self`。
 - 只能刪除曾經插入過的 key。（所有 cuckoo filter 皆然：刪除從未插入的 key，可能因 fingerprint 碰撞而刪到別的 key。）
 
