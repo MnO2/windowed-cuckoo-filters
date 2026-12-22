@@ -2,7 +2,7 @@
 
 use crate::hash::{mix64, next_rand};
 use crate::reference::Reference;
-use crate::{BuildError, DecodeError, FilterFull, WindowedCuckooFilter};
+use crate::{BuildError, DecodeError, FilterFull, WindowedCuckooFilter, MAX_KICKS_LIMIT};
 
 struct Rng(u64);
 
@@ -540,6 +540,105 @@ fn builder_validates_parameters() {
         .unwrap();
     assert_eq!(f.fingerprint_bits(), 10);
     assert_eq!(f.slot_bits(), 13);
+}
+
+/// The undo log of an eviction walk grows with the budget, so an unlimited
+/// budget would let a few hundred serialized bytes make a single insertion
+/// allocate gigabytes.
+#[test]
+fn the_eviction_budget_is_limited() {
+    let build = |max_kicks: u32| {
+        WindowedCuckooFilter::builder()
+            .slots(100)
+            .max_kicks(max_kicks)
+            .build()
+    };
+    let largest = build(MAX_KICKS_LIMIT).unwrap();
+    for max_kicks in [MAX_KICKS_LIMIT + 1, u32::MAX] {
+        assert_eq!(
+            build(max_kicks).unwrap_err(),
+            BuildError::InvalidMaxKicks(max_kicks)
+        );
+        let mut bytes = largest.to_bytes();
+        assert!(WindowedCuckooFilter::from_bytes(&bytes).is_ok());
+        bytes[40..44].copy_from_slice(&max_kicks.to_le_bytes());
+        assert_eq!(
+            WindowedCuckooFilter::from_bytes(&bytes).unwrap_err(),
+            DecodeError::Parameters
+        );
+    }
+}
+
+/// Both ways to obtain a filter must agree on which parameters are valid:
+/// whatever `build` accepts can be reloaded, and `from_bytes` accepts nothing
+/// that `build` refuses.
+#[test]
+fn builder_and_deserialization_accept_the_same_parameters() {
+    let mut accepted = 0;
+    for l in 0..=9u32 {
+        for k in 0..=33u32 {
+            for slots in [0usize, 1, 2, 3, 4, 5, 6, 100, usize::MAX / 8, usize::MAX] {
+                for max_kicks in [0, 1, MAX_KICKS_LIMIT, MAX_KICKS_LIMIT + 1, u32::MAX] {
+                    let context = format!("l={l} k={k} slots={slots} max_kicks={max_kicks}");
+                    let built = WindowedCuckooFilter::builder()
+                        .slots(slots)
+                        .window_size(l)
+                        .fingerprint_bits(k)
+                        .max_kicks(max_kicks)
+                        .build();
+                    // An empty filter with these parameters, serialized by
+                    // hand. (Oversized tables are refused for their
+                    // parameters before the missing payload is noticed.)
+                    let q = k as usize + 1 + l.max(1).ilog2() as usize;
+                    let payload = if slots <= 100 {
+                        (slots * q).div_ceil(8)
+                    } else {
+                        0
+                    };
+                    let mut bytes = vec![0u8; 48 + payload];
+                    bytes[..4].copy_from_slice(b"WCF\x01");
+                    bytes[4] = l as u8;
+                    bytes[5] = k as u8;
+                    bytes[8..16].copy_from_slice(&(slots as u64).to_le_bytes());
+                    bytes[40..44].copy_from_slice(&max_kicks.to_le_bytes());
+                    match (built, WindowedCuckooFilter::from_bytes(&bytes)) {
+                        (Ok(mut built), Ok(decoded)) => {
+                            built.clear();
+                            bytes[24..32].copy_from_slice(&(built.capacity() as u64).to_le_bytes());
+                            assert_eq!(built.to_bytes(), bytes, "{context}");
+                            assert_eq!(decoded.slot_bits(), built.slot_bits(), "{context}");
+                            accepted += 1;
+                        }
+                        (Err(_), Err(e)) => assert_eq!(e, DecodeError::Parameters, "{context}"),
+                        (built, decoded) => panic!(
+                            "build: {:?}, from_bytes: {:?}, {context}",
+                            built.err(),
+                            decoded.err()
+                        ),
+                    }
+                }
+            }
+        }
+    }
+    // l = 2: 25 fingerprint sizes, 5 table sizes; l = 4: 24 and 3. Three of
+    // the budgets are valid.
+    assert_eq!(accepted, (25 * 5 + 24 * 3) * 3);
+}
+
+/// `build` is the fallible constructor: a table that cannot be allocated is
+/// an error, not an abort. The sizes are beyond the address space, so that no
+/// system can hand out the memory lazily.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn a_table_that_does_not_fit_in_memory_is_an_error() {
+    let b = WindowedCuckooFilter::builder;
+    for builder in [
+        b().slots(1 << 50),
+        b().capacity(100_000_000_000_000_000),
+        b().capacity(1).max_load(1e-16),
+    ] {
+        assert_eq!(builder.build().unwrap_err(), BuildError::InvalidSize);
+    }
 }
 
 /// Windows of two slots are unreliable in large filters with fingerprints

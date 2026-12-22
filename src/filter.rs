@@ -4,13 +4,14 @@ use core::fmt;
 use core::hash::{BuildHasher, Hash};
 use std::collections::BTreeMap;
 
-use crate::geometry::{Geometry, MAX_SLOT_BITS};
+use crate::geometry::Geometry;
 use crate::hash::{mix64, next_rand, DefaultHashBuilder};
+use crate::params::{
+    max_fingerprint_bits, ParamError, Params, DEFAULT_MAX_KICKS, MAX_KICKS_LIMIT,
+    MIN_FINGERPRINT_BITS,
+};
 use crate::swar::{field_index, Swar};
 use crate::table::Table;
-
-/// Smallest supported fingerprint size in bits.
-pub const MIN_FINGERPRINT_BITS: u32 = 4;
 
 /// Bits of a 64-bit window load.
 const NARROW_BITS: u32 = 64;
@@ -30,19 +31,6 @@ const HEADER_LEN: usize = 48;
 /// Serialized size of one overflow entry: window `u64`, fingerprint `u32`,
 /// count `u32`.
 const OVERFLOW_ENTRY_LEN: usize = 16;
-
-/// Default cap on the length of an eviction walk.
-pub const DEFAULT_MAX_KICKS: u32 = 2_000;
-
-/// Largest supported fingerprint size for a given window size, or `None` if
-/// the window size itself is unsupported.
-pub const fn max_fingerprint_bits(window_size: u32) -> Option<u32> {
-    match window_size {
-        2 => Some(MAX_SLOT_BITS - 2),
-        4 => Some(MAX_SLOT_BITS - 3),
-        _ => None,
-    }
-}
 
 /// The default target load (occupied slots / all slots) at which a filter
 /// built with [`Builder::capacity`] holds exactly `capacity` keys.
@@ -110,9 +98,11 @@ pub enum BuildError {
     InvalidFalsePositiveRate(f64),
     /// The maximum load is not in `(0, 1]`.
     InvalidMaxLoad(f64),
-    /// The table would have fewer slots than `window_size + 1`, or more bits
-    /// than fit in memory.
+    /// The table would have fewer slots than `window_size + 1`, or does not
+    /// fit in memory.
     InvalidSize,
+    /// The eviction budget is larger than [`MAX_KICKS_LIMIT`].
+    InvalidMaxKicks(u32),
 }
 
 impl fmt::Display for BuildError {
@@ -130,6 +120,12 @@ impl fmt::Display for BuildError {
             }
             BuildError::InvalidMaxLoad(r) => write!(f, "maximum load {r} is not in (0, 1]"),
             BuildError::InvalidSize => f.write_str("table size is too small or too large"),
+            BuildError::InvalidMaxKicks(n) => {
+                write!(
+                    f,
+                    "eviction budget {n} is larger than the maximum of {MAX_KICKS_LIMIT}"
+                )
+            }
         }
     }
 }
@@ -269,7 +265,7 @@ impl<S> Builder<S> {
 
     /// Maximum number of evictions a single insertion may perform before it
     /// gives up, rolls back, and reports [`FilterFull`] (default
-    /// [`DEFAULT_MAX_KICKS`]).
+    /// [`DEFAULT_MAX_KICKS`], at most [`MAX_KICKS_LIMIT`]).
     pub fn max_kicks(mut self, max_kicks: u32) -> Self {
         self.max_kicks = max_kicks;
         self
@@ -327,16 +323,11 @@ impl<S> Builder<S> {
                 (needed as u32).max(floor)
             }
         };
-        if !(MIN_FINGERPRINT_BITS..=max_k).contains(&k) {
-            return Err(BuildError::InvalidFingerprintBits(k));
-        }
         let extra = l as usize - 1;
         let (slots, capacity) = match (self.slots, self.capacity) {
             (Some(slots), _) => {
-                if slots <= l as usize {
-                    return Err(BuildError::InvalidSize);
-                }
-                (slots, ((slots - extra) as f64 * max_load).floor() as usize)
+                let windows = slots.saturating_sub(extra);
+                (slots, (windows as f64 * max_load).floor() as usize)
             }
             (None, Some(capacity)) => {
                 let needed = (capacity as f64 / max_load).ceil();
@@ -352,20 +343,18 @@ impl<S> Builder<S> {
             }
             (None, None) => return Err(BuildError::MissingCapacity),
         };
-        let q = k + 1 + l.trailing_zeros();
-        let payload_bits = slots
-            .checked_mul(q as usize)
-            .filter(|&bits| bits < usize::MAX / 2)
-            .ok_or(BuildError::InvalidSize)?;
-        let table = Table::zeroed(payload_bits.div_ceil(8));
+        let params = Params::new(slots, l, k, self.max_kicks).map_err(|e| match e {
+            ParamError::WindowSize => BuildError::InvalidWindowSize(l),
+            ParamError::FingerprintBits => BuildError::InvalidFingerprintBits(k),
+            ParamError::MaxKicks => BuildError::InvalidMaxKicks(self.max_kicks),
+            ParamError::Slots => BuildError::InvalidSize,
+        })?;
+        let table = Table::zeroed(params.payload_len()).ok_or(BuildError::InvalidSize)?;
         Ok(WindowedCuckooFilter::from_parts(
-            slots,
-            l,
-            k,
+            params,
             table,
             0,
             capacity,
-            self.max_kicks,
             self.seed,
             self.hasher,
         ))
@@ -456,20 +445,17 @@ impl WindowedCuckooFilter<DefaultHashBuilder> {
 }
 
 impl<S> WindowedCuckooFilter<S> {
-    #[allow(clippy::too_many_arguments)]
     fn from_parts(
-        slots: usize,
-        l: u32,
-        k: u32,
+        params: Params,
         table: Table,
         len: usize,
         capacity: usize,
-        max_kicks: u32,
         seed: u64,
         hasher: S,
     ) -> Self {
+        let (l, k) = (params.l(), params.k());
         let off_seed = mix64(seed.wrapping_add(OFFSET_SEED_ADD));
-        let geo = Geometry::new(slots, l, k, off_seed);
+        let geo = Geometry::new(params.slots(), l, k, off_seed);
         // A window starts at bit `w * q`, i.e. at a bit offset within its
         // first byte that is a multiple of gcd(q, 8). It can be fetched with
         // one 64-bit load iff the largest such offset plus the window width
@@ -484,7 +470,7 @@ impl<S> WindowedCuckooFilter<S> {
             sw128: Swar::<u128>::new(l, geo.q, k, if narrow { 0 } else { WIDE_BITS }),
             len,
             capacity,
-            max_kicks,
+            max_kicks: params.max_kicks(),
             seed,
             rng: seed ^ RNG_SEED_XOR,
             log: Vec::new(),
@@ -805,19 +791,11 @@ impl<S> WindowedCuckooFilter<S> {
         let seed = u64_at(32);
         let max_kicks = u32::from_le_bytes(header[40..44].try_into().unwrap());
         let overflow_entries = u32::from_le_bytes(header[44..48].try_into().unwrap()) as usize;
-        let max_k = max_fingerprint_bits(l).ok_or(DecodeError::Parameters)?;
-        if !(MIN_FINGERPRINT_BITS..=max_k).contains(&k)
-            || slots <= l as usize
-            || header[6..8] != [0, 0]
-        {
+        if header[6..8] != [0, 0] {
             return Err(DecodeError::Parameters);
         }
-        let q = k + 1 + l.trailing_zeros();
-        let payload_bits = slots
-            .checked_mul(q as usize)
-            .filter(|&bits| bits < usize::MAX / 2)
-            .ok_or(DecodeError::Parameters)?;
-        let payload_len = payload_bits.div_ceil(8);
+        let params = Params::new(slots, l, k, max_kicks).map_err(|_| DecodeError::Parameters)?;
+        let (payload_bits, payload_len) = (params.payload_bits(), params.payload_len());
         let overflow_bytes = overflow_entries
             .checked_mul(OVERFLOW_ENTRY_LEN)
             .ok_or(DecodeError::Length)?;
@@ -826,13 +804,10 @@ impl<S> WindowedCuckooFilter<S> {
         }
         let (payload, overflow) = payload.split_at(payload_len);
         let mut filter = Self::from_parts(
-            slots,
-            l,
-            k,
+            params,
             Table::from_payload(payload),
             len,
             capacity,
-            max_kicks,
             seed,
             hasher,
         );

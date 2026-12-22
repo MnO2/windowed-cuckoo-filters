@@ -36,7 +36,8 @@ What this implementation adds:
   false negatives (among other properties) for arbitrary operation sequences,
   and the Rust code is checked against that model state-for-state. See
   [Verification](#verification) for exactly what that does and does not mean.
-- **No dependencies**, one `unsafe` function (the prefetch instruction).
+- **No dependencies**, two small `unsafe` functions (the prefetch
+  instruction and the allocation of the table).
 
 ## Quick start
 
@@ -253,7 +254,7 @@ differential test.
 
 | Path | Contents |
 | --- | --- |
-| [`src/`](src) | The library. `filter.rs` (operations), `geometry.rs` (hash → windows, slot encoding), `swar.rs` (bit-parallel comparison), `table.rs` (bit-packed storage), `hash.rs` (mixer, default hasher), `reference.rs` (naive test oracle). |
+| [`src/`](src) | The library. `filter.rs` (operations), `params.rs` (parameters and their limits), `geometry.rs` (hash → windows, slot encoding), `swar.rs` (bit-parallel comparison), `table.rs` (bit-packed storage), `hash.rs` (mixer, default hasher), `reference.rs` (naive test oracle). |
 | [`tests/`](tests) | Black-box tests of the public API; the differential test against the Lean model. |
 | [`benches/`](benches) | Throughput benchmark (`cargo bench`), no external harness. |
 | [`examples/`](examples) | `basic.rs`: API tour. `load_limits.rs`: how full the table can get. |
@@ -272,8 +273,12 @@ differential test.
 - **At most 28 fingerprint bits** (27 with windows of four): slots are at most
   30 bits wide.
 - **The default hasher is not flood-resistant.** It is fast and deterministic
-  (serialized filters can be reloaded anywhere). If keys can be chosen by an
-  adversary, use `.hasher(std::collections::hash_map::RandomState::new())`.
+  (serialized filters can be reloaded on other machines). If keys can be
+  chosen by an adversary, use
+  `.hasher(std::collections::hash_map::RandomState::new())`.
+- **Integer-slice keys tie a serialized filter to its byte order.** The
+  standard library hashes `[u32]`, `Vec<u16>` and the like as raw memory, so
+  such filters cannot move between little-endian and big-endian machines.
 - **Verified model, tested implementation**, as explained above.
 
 ## References

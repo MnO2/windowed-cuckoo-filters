@@ -6,9 +6,7 @@
 //! differential test in `tests/lean_differential.rs`.
 
 use crate::hash::mix64;
-
-/// Largest supported slot width in bits.
-pub(crate) const MAX_SLOT_BITS: u32 = 30;
+use crate::params::slot_bits;
 
 /// The static shape of a filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +40,7 @@ impl Geometry {
             l,
             log_l,
             k,
-            q: k + 1 + log_l,
+            q: slot_bits(l, k),
             fp_range: (1u64 << k) - 1,
             off_seed,
         }

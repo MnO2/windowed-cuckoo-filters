@@ -49,9 +49,14 @@ fn fold(a: u64, b: u64) -> u64 {
 /// [`WindowedCuckooFilter`](crate::WindowedCuckooFilter).
 ///
 /// It is deterministic (no per-process randomness), so a filter built with it
-/// can be serialized and reloaded anywhere, and its algorithm is fixed: it
-/// will not change in a way that invalidates serialized filters without a
-/// format version bump.
+/// can be serialized and reloaded by another process or on another machine,
+/// and its algorithm is fixed: it will not change in a way that invalidates
+/// serialized filters without a format version bump.
+///
+/// There is one exception: the standard library hashes slices and arrays of
+/// multi-byte integers (`[u32]`, `Vec<u16>`, ...) as raw memory, so filters
+/// with such keys cannot be exchanged between little-endian and big-endian
+/// machines. Strings, byte slices and single integers are not affected.
 ///
 /// It is a small folded-multiply hasher that is deliberately cheap, because
 /// the filter runs [`mix64`] over every hash anyway. It is **not** resistant

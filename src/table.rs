@@ -7,6 +7,8 @@
 //! The array carries [`PAD`] zero bytes past the payload, so a load that
 //! starts anywhere inside the payload never runs off the end.
 
+use std::alloc::{alloc_zeroed, Layout};
+
 /// Trailing padding, large enough for a 16-byte load at the last payload byte.
 const PAD: usize = 16;
 
@@ -17,12 +19,13 @@ pub(crate) struct Table {
 }
 
 impl Table {
-    /// An all-empty table holding `payload_len` payload bytes.
-    pub(crate) fn zeroed(payload_len: usize) -> Self {
-        Table {
-            bytes: vec![0u8; payload_len + PAD],
+    /// An all-empty table holding `payload_len` payload bytes, or `None` if
+    /// the memory for it cannot be allocated.
+    pub(crate) fn zeroed(payload_len: usize) -> Option<Self> {
+        Some(Table {
+            bytes: zeroed_bytes(payload_len.checked_add(PAD)?)?,
             payload_len,
-        }
+        })
     }
 
     /// A table initialised from serialized payload bytes.
@@ -97,6 +100,30 @@ impl Table {
     }
 }
 
+/// `vec![0; len]`, except that a failed allocation is reported as `None`
+/// instead of aborting the process.
+///
+/// Like `vec!`, this gets zeroed pages from the system without touching them,
+/// so that a large table takes no time to create and no memory until it is
+/// filled. Safe code cannot have both: after `try_reserve`, the memory has to
+/// be zeroed by hand.
+#[allow(unsafe_code)]
+fn zeroed_bytes(len: usize) -> Option<Vec<u8>> {
+    if len == 0 {
+        return Some(Vec::new());
+    }
+    let layout = Layout::array::<u8>(len).ok()?;
+    // SAFETY: `layout` has a non-zero size.
+    let ptr = unsafe { alloc_zeroed(layout) };
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `ptr` was just allocated by the global allocator with the
+    // layout of `len` bytes, which is that of a `Vec<u8>` of capacity `len`,
+    // and all `len` bytes are initialised (to zero).
+    Some(unsafe { Vec::from_raw_parts(ptr, len, len) })
+}
+
 /// Issues a read prefetch for the cache line containing `ptr`.
 ///
 /// Prefetches are pure hints: they never fault and have no architectural
@@ -131,6 +158,21 @@ fn prefetch(ptr: *const u8) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn zeroed_bytes_behaves_like_vec() {
+        for len in [0usize, 1, 7, 16, 4096, 100_000] {
+            let mut bytes = zeroed_bytes(len).unwrap();
+            assert_eq!(bytes, vec![0u8; len]);
+            // It is an ordinary vector: it can be written, grown and cloned.
+            bytes.fill(0xFF);
+            bytes.extend_from_slice(&[1, 2, 3]);
+            assert_eq!(bytes.clone().len(), len + 3);
+        }
+        assert!(zeroed_bytes(isize::MAX as usize).is_none());
+        assert!(zeroed_bytes(usize::MAX).is_none());
+        assert!(Table::zeroed(usize::MAX).is_none());
+    }
+
     fn gcd8(q: usize) -> usize {
         1 << (q.trailing_zeros().min(3))
     }
@@ -141,7 +183,7 @@ mod tests {
         let mut next = move || crate::hash::next_rand(&mut state);
         for q in 1..=30usize {
             let slots = 257usize;
-            let mut table = Table::zeroed((slots * q).div_ceil(8));
+            let mut table = Table::zeroed((slots * q).div_ceil(8)).unwrap();
             let mask = (1u64 << q) - 1;
             let mut shadow = vec![0u64; slots];
             for _ in 0..4000 {

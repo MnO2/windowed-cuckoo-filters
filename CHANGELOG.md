@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The eviction budget (`Builder::max_kicks`) is limited to the new constant
+  `MAX_KICKS_LIMIT` (2^20, about 500 times the default). `build` returns the
+  new `BuildError::InvalidMaxKicks` for larger values, and `from_bytes`
+  returns `DecodeError::Parameters`: **filters that were serialized with a
+  larger budget can no longer be loaded.**
+
+### Fixed
+
+- A serialized filter of a few hundred bytes could ask for an eviction budget
+  that made a single insertion run for minutes and allocate up to 64 GiB.
+- `Builder::build` aborted the process if the table could not be allocated.
+  It now returns `BuildError::InvalidSize`, as documented.
+- The documentation no longer claims that filters with the default hasher can
+  be reloaded anywhere: for keys that contain slices or arrays of multi-byte
+  integers, the hash depends on the byte order of the machine.
+
 ## [0.1.2] - 2026-12-21
 
 ### Fixed

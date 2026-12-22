@@ -364,7 +364,7 @@ is versioned by the fourth magic byte.
 | 16 | 8 | number of keys (`len`) |
 | 24 | 8 | design capacity |
 | 32 | 8 | seed |
-| 40 | 4 | eviction budget (`max_kicks`) |
+| 40 | 4 | eviction budget (`max_kicks`), at most 2²⁰ |
 | 44 | 4 | number of overflow entries `m` |
 | 48 | `ceil(slots·q / 8)` | the slot table, bit-packed as in §2 |
 | … | `16·m` | overflow entries: first window (`u64`), fingerprint (`u32`), count (`u32`), strictly ascending |
@@ -377,8 +377,17 @@ the table, and that `len` equals occupied slots plus overflow counts. A filter
 decoded from untrusted bytes therefore satisfies the same invariants as one
 built through the API; in particular it cannot index out of bounds later.
 
+The header parameters go through the same check as those given to the builder
+(`Params::new` in `src/params.rs`), so the two cannot disagree. It also limits
+the eviction budget to 2²⁰ rounds. The undo log of a walk takes 16 bytes per
+round, so without a limit a serialized filter of a few hundred bytes could
+make a single insertion run for minutes and allocate up to 64 GiB.
+
 The key hasher is not serialized. The default hasher is deterministic and its
-algorithm is fixed, so filters built with it can be reloaded anywhere.
+algorithm is fixed, so filters built with it can be reloaded on other
+machines. The exception is keys that contain slices or arrays of multi-byte
+integers: the standard library feeds those to the hasher as raw memory, so
+their hashes depend on the byte order of the machine.
 
 ## 10. Differences from the paper
 
@@ -402,9 +411,10 @@ follows the paper.
 | File | Contents |
 | --- | --- |
 | `src/filter.rs` | The filter: builder, operations, eviction walk, overflow, serialization. |
+| `src/params.rs` | The parameters of a filter and all limits on them, shared by the builder and deserialization. |
 | `src/geometry.rs` | Hash → fingerprint and windows; slot encoding. Mirrored by `lean/WindowedCuckoo/Concrete.lean`. |
 | `src/swar.rs` | Bit-parallel window comparison. Proved in `lean/WindowedCuckoo/Swar.lean`. |
-| `src/table.rs` | Bit-packed slot storage, prefetch (the only `unsafe` in the crate). |
+| `src/table.rs` | Bit-packed slot storage, its allocation, and prefetch (the last two hold the only `unsafe` in the crate). |
 | `src/hash.rs` | `mix64`, the eviction generator, the default key hasher. |
 | `src/reference.rs` | Naive slot-by-slot implementation; test oracle and the direct counterpart of the Lean model. |
 | `lean/WindowedCuckoo/Model.lean` | The executable Lean model. |

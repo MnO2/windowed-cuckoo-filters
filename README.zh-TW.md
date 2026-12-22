@@ -20,7 +20,7 @@ Cuckoo filter 和 Bloom filter 一樣是近似集合：回答「這個 key 在�
 - **快。** 在 cache 內一次查詢約 3 ns；十億個 key 的 filter 每秒 5000 萬次查詢，批次介面接近每秒一億次。見[效能](#效能)。
 - **插入穩健。** 插入失敗會 rollback、filter 完全不變；同一個 key 可插入數十億次；eviction 採用一層 lookahead，大型 filter 上比單純 random walk 快 1.6–1.9 倍。
 - **演算法經過驗證。** Lean 4 模型證明了對任意操作序列都沒有 false negative（以及其他性質），Rust 程式碼再以逐狀態比對的方式對照該模型。這句話精確的意思與界線見[驗證](#驗證)。
-- **零相依**，只有一個 `unsafe` 函式（prefetch 指令）。
+- **零相依**，只有兩個很小的 `unsafe` 函式（prefetch 指令與表的記憶體配置）。
 
 ## 快速開始
 
@@ -190,7 +190,7 @@ Apple M4 Pro、單執行緒，單位為每秒百萬次操作。Filter 以隨機 
 
 | 路徑 | 內容 |
 | --- | --- |
-| [`src/`](src) | Library 本體。`filter.rs`（各項操作）、`geometry.rs`（hash → 視窗、slot 編碼）、`swar.rs`（bit-parallel 比對）、`table.rs`（bit-packed 儲存）、`hash.rs`（mixer、預設 hasher）、`reference.rs`（naive 測試 oracle）。 |
+| [`src/`](src) | Library 本體。`filter.rs`（各項操作）、`params.rs`（參數與其上限）、`geometry.rs`（hash → 視窗、slot 編碼）、`swar.rs`（bit-parallel 比對）、`table.rs`（bit-packed 儲存）、`hash.rs`（mixer、預設 hasher）、`reference.rs`（naive 測試 oracle）。 |
 | [`tests/`](tests) | 公開 API 的黑箱測試；對 Lean 模型的差分測試。 |
 | [`benches/`](benches) | Throughput benchmark（`cargo bench`），不依賴外部 harness。 |
 | [`examples/`](examples) | `basic.rs`：API 導覽。`load_limits.rs`：量測表格能填多滿。 |
@@ -204,7 +204,8 @@ Apple M4 Pro、單執行緒，單位為每秒百萬次操作。Filter 以隨機 
 - **容量固定。** Filter 不會自動擴張。`insert` 可能回傳 `FilterFull`，呼叫端必須處理（通常是用原始 key 重建一個更大的 filter）。
 - **單一寫入者。** 沒有內建的並行插入。需要時請依 hash 分片；論文正是用彼此獨立的 sub-filter 這樣做。
 - **Fingerprint 最多 28 bits**（視窗為四格時 27 bits）：slot 最寬 30 bits。
-- **預設 hasher 不抗 hash flooding。** 它快速且具決定性（序列化後的 filter 可在任何地方還原）。若 key 可能被對手操控，請使用 `.hasher(std::collections::hash_map::RandomState::new())`。
+- **預設 hasher 不抗 hash flooding。** 它快速且具決定性（序列化後的 filter 可在其他機器上還原）。若 key 可能被對手操控，請使用 `.hasher(std::collections::hash_map::RandomState::new())`。
+- **以整數 slice 為 key 時，序列化的 filter 受限於位元組順序。** 標準函式庫把 `[u32]`、`Vec<u16>` 這類 key 當成原始記憶體做 hash，因此這種 filter 不能在 little-endian 與 big-endian 機器之間互通。
 - **模型經過驗證，實作經過測試**，如上所述。
 
 ## 參考文獻

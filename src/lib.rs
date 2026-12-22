@@ -81,6 +81,7 @@
 mod filter;
 mod geometry;
 mod hash;
+mod params;
 mod swar;
 mod table;
 
@@ -92,10 +93,10 @@ mod tests;
 #[doc(hidden)]
 pub use filter::DebugParams;
 pub use filter::{
-    max_fingerprint_bits, BatchInsertError, BuildError, Builder, DecodeError, FilterFull,
-    WindowedCuckooFilter, DEFAULT_MAX_KICKS, MIN_FINGERPRINT_BITS,
+    BatchInsertError, BuildError, Builder, DecodeError, FilterFull, WindowedCuckooFilter,
 };
 pub use hash::{mix64, DefaultHashBuilder, FoldHasher};
+pub use params::{max_fingerprint_bits, DEFAULT_MAX_KICKS, MAX_KICKS_LIMIT, MIN_FINGERPRINT_BITS};
 
 /// Compiles and runs the code blocks of the READMEs as doc tests, so that
 /// the examples shown there cannot go stale.
