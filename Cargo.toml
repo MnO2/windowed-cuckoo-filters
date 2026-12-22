@@ -1,6 +1,6 @@
 [package]
 name = "windowed-cuckoo-filter"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.73"
 description = "Windowed cuckoo filter: a compact approximate-membership filter with deletions, arbitrary table sizes and about 1.06*(k+2) bits per key (Schmitz, Zentgraf, Rahmann; ALENEX 2026)"

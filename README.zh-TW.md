@@ -32,7 +32,7 @@ cargo add windowed-cuckoo-filter
 
 ```toml
 [dependencies]
-windowed-cuckoo-filter = "0.1"
+windowed-cuckoo-filter = "0.2"
 ```
 
 API 文件：[docs.rs/windowed-cuckoo-filter](https://docs.rs/windowed-cuckoo-filter)。

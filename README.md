@@ -49,7 +49,7 @@ or, in `Cargo.toml`:
 
 ```toml
 [dependencies]
-windowed-cuckoo-filter = "0.1"
+windowed-cuckoo-filter = "0.2"
 ```
 
 API documentation: [docs.rs/windowed-cuckoo-filter](https://docs.rs/windowed-cuckoo-filter).
